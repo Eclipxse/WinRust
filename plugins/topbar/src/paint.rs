@@ -218,7 +218,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
             let act = b.wins.contains(&fg);
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w))); // flashing: lit until it is activated
             let (th, ta, tp) = (hv(i as i32, hot == i as i32), hv(2000 + i as i32, act), press_t(i as i32));
-            if th > 0.01 || ta > 0.01 || tp > 0.0 {
+            if app_tiles() && (th > 0.01 || (ta > 0.01 && effective_bar_opacity() != 0) || tp > 0.0) {
                 fill(dc, r, mix(mix(mix(pal().bg, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), sc(8));
             }
             if att {
@@ -254,7 +254,7 @@ pub(super) unsafe fn paint_vert(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
         }
     });
 
-    fill(dc, RECT { left: cx - sc(9), top: l.apps.0 - sc(5), right: cx + sc(9), bottom: l.apps.0 - sc(5) + 1 }, pal().line, 0);
+    if bar_dividers() { fill(dc, RECT { left: cx - sc(9), top: l.apps.0 - sc(5), right: cx + sc(9), bottom: l.apps.0 - sc(5) + 1 }, pal().line, 0); }
 
     let has_chevron = tray::chevron_shown();
     if has_chevron {
@@ -327,7 +327,7 @@ pub(super) fn key_of(v: impl std::hash::Hash) -> u64 {
 pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
     let h = cr.bottom;
     let p = pal();
-    let key = key_of((cr.right, h, vert(), at_top(), i18n::style::side() == i18n::style::Side::Left, style().light(), format!("{:?}", style()), [p.bg, p.text, p.line, p.accent], SCALE.get().to_bits()));
+    let key = key_of((cr.right, h, vert(), at_top(), i18n::style::side() == i18n::style::Side::Left, style().light(), format!("{:?}", style()), [p.bg, p.text, p.line, p.accent], SCALE.get().to_bits(), bar_edge(), effective_bar_opacity() == 0));
     let (mut dc, mut bmp, k) = BG.get();
     if k == key && !dc.is_null() {
         return dc;
@@ -341,9 +341,9 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
     bmp = CreateCompatibleBitmap(wdc, cr.right, h);
     SelectObject(dc, bmp); // the DC's first bitmap is the stock 1x1 one: nothing to give back
     BG.set((dc, bmp, key));
-    if style().glass() {
-        // clear glass: DWM shows its blur where the bar is black, and draws the rim
-        fill(dc, cr, 0, 0);
+    if effective_bar_opacity() == 0 || style().glass() {
+        // Flat base for translucent/clear Oxid or fully clear regular taskbars.
+        fill(dc, cr, p.bg, 0);
         return dc;
     }
     // frosted-glass look: a hairline on top, a faint light catch under it, then the panel colour fading in
@@ -356,16 +356,16 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
         }
     }
     winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
-    if vert() {
+    if vert() && bar_edge() {
         // the hairline faces the windows
         let x = if i18n::style::side() == i18n::style::Side::Left { cr.right - 1 } else { 0 };
         fill(dc, RECT { left: x, top: 0, right: x + 1, bottom: h }, pal().line, 0);
     }
     let edge = if at_top() { h - 1 } else { 0 }; // the hairline faces the windows
-    if !vert() {
+    if !vert() && bar_edge() {
         fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0);
     }
-    if !at_top() && !vert() {
+    if !at_top() && !vert() && bar_edge() {
         fill(dc, RECT { left: 0, top: 1, right: cr.right, bottom: 2 }, mix(pal().bg, pal().text, 0.08), 0);
     }
     dc
@@ -470,10 +470,29 @@ pub(crate) unsafe fn present(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, bg: 
     UpdateLayeredWindow(hwnd, null_mut(), null(), &size, dc, &from, 0, &blend, ULW_ALPHA) != 0
 }
 
-/// The background's alpha for the chosen bar opacity.
-pub(crate) fn bar_alpha() -> u8 {
-    (255 * i18n::style::bar_opacity() as u32 / 100) as u8
+/// Foreground maximized windows can use a different background opacity.
+pub(super) fn effective_bar_opacity() -> u8 {
+    let base = i18n::style::bar_opacity();
+    let setting = opt(Opt::MaxOpacity);
+    let maximized = setting != 0 && unsafe {
+        let w = GetForegroundWindow();
+        !w.is_null() && IsZoomed(w) != 0
+    };
+    bar_custom::effective_opacity(base, setting, maximized)
 }
+
+pub(crate) fn bar_alpha() -> u8 { bar_custom::hit_alpha(effective_bar_opacity()) }
+
+pub(super) fn bar_per_pixel() -> bool {
+    // Keep the same layered mode across foreground changes when auto opacity is on.
+    i18n::style::bar_opacity() < 100 || opt(Opt::MaxOpacity) != 0
+}
+
+pub(super) fn bar_glass_surface() -> bool { style().glass() && effective_bar_opacity() == 100 }
+
+pub(super) fn bar_dividers() -> bool { effective_bar_opacity() != 0 && opt(Opt::NoBarDividers) == 0 }
+pub(super) fn bar_edge() -> bool { effective_bar_opacity() != 0 && opt(Opt::NoBarEdge) == 0 }
+pub(super) fn app_tiles() -> bool { opt(Opt::NoAppTiles) == 0 }
 
 pub(super) unsafe fn paint(hwnd: HWND) {
     let _t = liquid::Span::new("bar-frame");
@@ -484,12 +503,13 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     let h = cr.bottom;
     BUSY.set(false);
     let alpha = bar_alpha();
+    let glass_surface = bar_glass_surface();
     let dc = CreateCompatibleDC(wdc);
     // glass: a DIB whose alpha the mask of solid shapes fills in before it is shown (mac.rs)
-    let (bmp, bits) = if style().glass() { mac::dib(wdc, cr.right, h) } else { back_buffer(wdc, cr.right, h, alpha < 255) };
+    let (bmp, bits) = if style().glass() { mac::dib(wdc, cr.right, h) } else { back_buffer(wdc, cr.right, h, bar_per_pixel()) };
     let old = SelectObject(dc, bmp);
     let _frame = style().glass().then(|| liquid::frame(dc, bits, cr.right, h));
-    let bg = if style().glass() {
+    let bg = if glass_surface {
         let _b = liquid::Span::new("  bar-base");
         // the glass is made for where the bar stands, also while it slides in or out
         liquid::home(mac_dock().then(|| (bar_x_w().0, bar_top())));
@@ -555,10 +575,10 @@ pub(super) unsafe fn paint(hwnd: HWND) {
             let act = b.wins.contains(&fg);
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w))); // flashing: lit until it is activated
             let (th, ta, tp) = (if lifted { 1.0 } else { hv(i as i32, hot == i as i32) }, hv(2000 + i as i32, act), press_t(i as i32));
-            if th > 0.01 || ta > 0.01 || tp > 0.0 {
+            if app_tiles() && (th > 0.01 || (ta > 0.01 && effective_bar_opacity() != 0) || tp > 0.0) {
                 let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
                 fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), sc(8));
-            } else if labeled {
+            } else if labeled && app_tiles() && effective_bar_opacity() != 0 {
                 fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
             }
             if att {
@@ -613,7 +633,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     });
 
     // a hairline between the app buttons and the tray side
-    fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0);
+    if bar_dividers() { fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0); }
 
     // tray apps
     let has_chevron = tray::chevron_shown();
@@ -683,7 +703,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
     }
 
-    if style().glass() {
+    if glass_surface {
         liquid::present(hwnd, dc, bits, cr.right, h);
     } else {
         present(hwnd, wdc, dc, bits, &bg, cr, alpha);

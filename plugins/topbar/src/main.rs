@@ -250,8 +250,8 @@ static USAGE: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None); // launche
 
 /// The bar's small settings: a number in a file of its own, 0 = the default. Read once, the paint code asks for them all the time.
 #[derive(Clone, Copy)]
-pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount, IslandRest, IslandQuiet, StartAll, AppGap, AppPadding, ClockSeconds, Clock24h, Motion, HoverLift, GpuWidget, VramWidget, GlassBlur, GlassBend, GlassSaturation, GlassRim }
-pub(crate) const OPTS: [(Opt, &str); 46] = [
+pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount, IslandRest, IslandQuiet, StartAll, AppGap, AppPadding, ClockSeconds, Clock24h, Motion, HoverLift, GpuWidget, VramWidget, GlassBlur, GlassBend, GlassSaturation, GlassRim, NoBarDividers, NoBarEdge, NoAppTiles, MaxOpacity }
+pub(crate) const OPTS: [(Opt, &str); 50] = [
     (Opt::NoSearch, "topbar-no-search.txt"),
     (Opt::NoTaskView, "topbar-no-taskview.txt"),
     (Opt::NoGear, "topbar-no-gear.txt"),
@@ -298,6 +298,10 @@ pub(crate) const OPTS: [(Opt, &str); 46] = [
     (Opt::GlassBend, "topbar-glass-bend.txt"),
     (Opt::GlassSaturation, "topbar-glass-saturation.txt"),
     (Opt::GlassRim, "topbar-glass-rim.txt"),
+    (Opt::NoBarDividers, "topbar-no-bar-dividers.txt"),
+    (Opt::NoBarEdge, "topbar-no-bar-edge.txt"),
+    (Opt::NoAppTiles, "topbar-no-app-tiles.txt"),
+    (Opt::MaxOpacity, "topbar-maximized-opacity.txt"),
 ];
 
 thread_local! {

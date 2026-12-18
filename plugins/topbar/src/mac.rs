@@ -749,6 +749,7 @@ unsafe fn magnifier(dc: HDC, cx: f32, cy: f32, s: f32, c: u32, a: f32) {
 
 /// An upright hairline (a divider).
 unsafe fn divider(dc: HDC, x: i32, h: i32) {
+    if !bar_dividers() { return; }
     let air = (h as f32 * 0.28).min(sc(13) as f32); // a small dock keeps a line worth the name
     fill_round(dc, x as f32, air, sc(1).max(1) as f32, h as f32 - 2.0 * air, 0.0, pal().text, 0.2);
 }
@@ -945,7 +946,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
             let tp = press_t(k);
             let key = b.pin.map(|p| -(p as isize) - 1).or_else(|| b.wins.first().map(|&w| w as isize)).unwrap_or(0);
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w)));
-            wash(dc, tile(x, l.bw), if act { 0.13 } else { 0.0 } + lit(k, hot == k), sc(9));
+            if app_tiles() { wash(dc, tile(x, l.bw), if act && effective_bar_opacity() != 0 { 0.13 } else { 0.0 } + lit(k, hot == k), sc(9)); }
             let s = (app_rest * (0.7 + 0.3 * appear(key))).round();
             let lift = hop(key, !b.wins.is_empty(), att) * sc(4) as f32 + hv(k, hot == k) * hover_lift(0) as f32;
             let ic = match b.pin {

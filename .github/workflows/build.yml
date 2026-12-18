@@ -1,9 +1,10 @@
-# Builds and tests pushes to main and pull requests. Only pushes to main retain the installer artifact.
+# Builds and tests the main branch and the customized taskbar branch.
 name: build
 on:
   push:
-    branches: [main]
+    branches: [main, custom-bar-settings]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -21,7 +22,6 @@ jobs:
       - name: Clippy and tests
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
         with:
-          name: WinRust
+          name: WinRust-Windows-x64
           path: target/release/plugin-launcher.exe

@@ -160,7 +160,7 @@ pub(crate) unsafe fn apply_opacity(hwnd: HWND) {
     if !GetPropW(hwnd, crate::wide("liquid").as_ptr()).is_null() {
         return;
     }
-    layer(hwnd, i18n::style::bar_opacity() < 100);
+    layer(hwnd, bar_per_pixel());
 }
 
 fn pct(v: impl std::fmt::Display) -> String {
@@ -206,11 +206,22 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 st::set_bar_opacity(v);
                 relook(false);
             }));
+            let clear: Vec<_> = [0u8, 5, 10, 20, 30].into_iter().map(|v| (v, pct(v))).collect();
+            v.push(choice(t!("Прозрачная панель", "Clear background"), &clear, st::bar_opacity(), |v| {
+                st::set_bar_opacity(v);
+                relook(true);
+            }));
             let subtle: Vec<_> = [90u8, 95].into_iter().map(|v| (v, pct(v))).collect();
             v.push(choice(t!("Почти непрозрачная панель", "Subtle transparency"), &subtle, st::bar_opacity(), |v| {
                 st::set_bar_opacity(v);
                 relook(false);
             }));
+            v.push(choice(t!("При развёрнутых окнах", "Maximized windows"), &[
+                (0, t!("Как обычно", "Follow").to_string()), (1, t!("Прозрачно", "Clear").to_string()), (2, t!("Сплошной", "Solid").to_string()), (3, "80 %".to_string()),
+            ], crate::opt(Opt::MaxOpacity), |v| { crate::set_opt(Opt::MaxOpacity, v); relook(true); }));
+            v.push(toggle(t!("Линия края", "Bar edge line"), crate::opt(Opt::NoBarEdge) == 0, || { flip(Opt::NoBarEdge); relook(false); }));
+            v.push(toggle(t!("Разделители", "Bar separators"), crate::opt(Opt::NoBarDividers) == 0, || { flip(Opt::NoBarDividers); relook(false); }));
+            v.push(toggle(t!("Фон значков", "App button backgrounds"), crate::opt(Opt::NoAppTiles) == 0, || { flip(Opt::NoAppTiles); relook(false); }));
             v.push(toggle(t!("Прозрачный фон превью окон", "Transparent preview background", ja: "プレビューの背景を透過", pt: "Fundo transparente nas prévias", zh: "透明预览背景"), opt(Opt::PreviewGlass) != 0, || flip(Opt::PreviewGlass)));
             v
         }

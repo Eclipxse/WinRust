@@ -29,9 +29,31 @@ pub(super) fn glass_effects(values: [u8; 4]) -> [f32; 4] {
      match rim { 1 => 0.0, 2 => 1.4, _ => 1.0 }]
 }
 
+/// 0 = follow the configured opacity, 1 = clear, 2 = solid, 3 = 80%.
+pub(super) fn effective_opacity(base: u8, override_when_maximized: u32, maximized: bool) -> u8 {
+    if !maximized { return base; }
+    match override_when_maximized { 1 => 0, 2 => 100, 3 => 80, _ => base }
+}
+
+/// Win32 sends mouse input through fully transparent layered pixels. One alpha step
+/// keeps the empty bar clickable and visually indistinguishable from clear.
+pub(super) fn hit_alpha(percent: u8) -> u8 {
+    ((255 * percent.min(100) as u32 / 100) as u8).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_opacity_preserves_hit_targets() {
+        assert_eq!(hit_alpha(0), 1);
+        assert_eq!(hit_alpha(100), 255);
+        assert_eq!(effective_opacity(0, 2, true), 100);
+        assert_eq!(effective_opacity(0, 2, false), 0);
+        assert_eq!(effective_opacity(70, 1, true), 0);
+        assert_eq!(effective_opacity(100, 3, true), 80);
+    }
 
     #[test]
     fn motion_and_glass_defaults_preserve_existing_appearance() {

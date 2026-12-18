@@ -406,14 +406,14 @@ unsafe fn paint(hwnd: HWND) {
     GetClientRect(hwnd, &mut cr);
     let alpha = bar_alpha();
     let dc = CreateCompatibleDC(wdc);
-    let (bmp, bits) = back_buffer(wdc, cr.right, cr.bottom, alpha < 255);
+    let (bmp, bits) = back_buffer(wdc, cr.right, cr.bottom, bar_per_pixel());
     let old = SelectObject(dc, bmp);
     SetBkMode(dc, TRANSPARENT as i32);
     let [f_txt, f_small, _, f_bold] = bar_fonts();
     let of = SelectObject(dc, f_txt);
     fill(dc, cr, pal().bg, 0);
     let edge = if at_top() { cr.bottom - 1 } else { 0 };
-    fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0);
+    if bar_edge() { fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0); }
     let bg = background(bits, cr.right, cr.bottom);
 
     let (top, bot) = (sc(4), cr.bottom - sc(4));
@@ -434,11 +434,11 @@ unsafe fn paint(hwnd: HWND) {
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w)));
             if att {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), sc(8));
-            } else if act {
+            } else if act && app_tiles() && effective_bar_opacity() != 0 {
                 fill(dc, r, mix(pal().active, pal().accent, 0.12), sc(8));
-            } else if hot == i as i32 {
+            } else if hot == i as i32 && app_tiles() {
                 fill(dc, r, pal().hover, sc(8));
-            } else if labeled {
+            } else if labeled && app_tiles() && effective_bar_opacity() != 0 {
                 fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
             }
             if i == 0 {

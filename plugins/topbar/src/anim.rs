@@ -96,7 +96,7 @@ pub(super) fn bar_off() -> i32 {
 /// The dock gets out of an app's way by lying down into its notch instead of sliding off the screen (the setting).
 /// A fullscreen game or video still makes it slide: nothing of it is to be left there.
 fn leans() -> bool {
-    shelf::on() && !FULLSCREEN.load(Relaxed)
+    bar_glass_surface() && shelf::on() && !FULLSCREEN.load(Relaxed)
 }
 
 /// How far the dock lies down (0 it stands, 1 flat) when its way out or in is `p` done.
@@ -158,7 +158,7 @@ pub(super) unsafe fn bar_step(hwnd: HWND) {
     let scale = motion_scale();
     let p = if scale == 0.0 { target } else if p < target { (p + dt / (rise * scale)).min(target) } else { (p - dt / (fall * scale)).max(target) };
     BAR_P.set(p);
-    if mac_dock() {
+    if mac_dock() && bar_glass_surface() {
         // lying down or standing up, as far as it has come (before anything is painted: the first frame leans too)
         liquid::tilt(hwnd, if leans() { lie(p) } else { 0.0 });
     }
