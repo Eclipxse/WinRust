@@ -71,6 +71,42 @@ pub fn string(ns: &str, wql: &str, prop: &str) -> Option<String> {
     variant_string(&value)
 }
 
+/// Enumerate a bounded GPU counter query on a worker thread, never the bar's UI thread.
+fn gpu_rows(svc: &IWbemServices, query: &str, property: &str) -> Option<Vec<(String, u64)>> {
+    unsafe {
+        let en: IEnumWbemClassObject = svc.ExecQuery(&BSTR::from("WQL"), &BSTR::from(query), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None).ok()?;
+        let mut rows = Vec::new();
+        for _ in 0..4096 {
+            let mut obj = [None];
+            let mut n = 0;
+            let hr = en.Next(1000, &mut obj, &mut n);
+            if hr.is_err() { return None; }
+            if n == 0 { return if hr.0 == 0x0004_0004 { None } else { Some(rows) }; } // WBEM_S_TIMEDOUT is not a complete result
+            let obj = obj[0].take()?;
+            let name = variant_string(&get(&obj, "Name")?)?;
+            let value = coerce(&get(&obj, property)?, VT_UI8)?;
+            rows.push((name, value.Anonymous.Anonymous.Anonymous.ullVal));
+        }
+        None // avoid misreporting a truncated set of engines
+    }
+}
+
+pub(super) fn gpu_counters(load: bool, memory: bool) -> (Option<u8>, Option<u64>) {
+    let Some(svc) = connect(r"root\cimv2") else { return (None, None); };
+    let utilization = if load {
+        gpu_rows(&svc, "SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine", "UtilizationPercentage")
+            .and_then(|rows| super::gpu_widget::busiest_engine(&rows))
+    } else { None };
+    let dedicated = if memory {
+        gpu_rows(&svc, "SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory", "DedicatedUsage")
+            .filter(|rows| !rows.is_empty()).map(|rows| rows.into_iter().fold(0u64, |sum, (_, bytes)| sum.saturating_add(bytes)))
+    } else { None };
+    drop(svc);
+    // Each sample runs on a fresh thread, so connect's successful COM initialization is balanced here.
+    unsafe { windows::Win32::System::Com::CoUninitialize(); }
+    (utilization, dedicated)
+}
+
 fn put(o: &IWbemClassObject, name: &str, vt: VARENUM, val: i32) -> Option<()> {
     let mut v = VARIANT::default();
     unsafe {

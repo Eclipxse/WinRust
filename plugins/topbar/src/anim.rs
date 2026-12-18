@@ -24,17 +24,26 @@ pub(super) unsafe fn now_ms() -> u64 {
     GetTickCount64()
 }
 
+pub(super) fn motion_scale() -> f32 { bar_custom::motion(opt(Opt::Motion)) }
+
+pub(super) fn hover_lift(default: i32) -> i32 { sc(bar_custom::lift(opt(Opt::HoverLift), default)) }
+
 /// Eased 0..1 hover value of one element: glides toward `on` (1) / off (0) instead of jumping. Sets BUSY while it moves,
 /// the painter then schedules another frame.
 pub(super) unsafe fn hv(key: i32, on: bool) -> f32 {
     let now = now_ms();
     let target = if on { 1.0 } else { 0.0 };
+    let scale = motion_scale();
+    if scale == 0.0 {
+        HV.with_borrow_mut(|m| { m.insert(key, (target, now)); });
+        return target;
+    }
     let v = HV.with_borrow_mut(|m| {
         let e = m.entry(key).or_insert((0.0, now));
         let dt = now.saturating_sub(e.1).min(50) as f32; // a long pause must not make the first frame jump
         e.1 = now;
         let (up, down) = if mac() { (85.0, 150.0) } else { (130.0, 180.0) };
-        e.0 = if e.0 < target { (e.0 + dt / up).min(target) } else { (e.0 - dt / down).max(target) };
+        e.0 = if e.0 < target { (e.0 + dt / (up * scale)).min(target) } else { (e.0 - dt / (down * scale)).max(target) };
         e.0
     });
     if v != target {
@@ -61,8 +70,10 @@ pub(super) unsafe fn press(key: i32) {
 
 /// 1.0 right after the click, easing to 0 over 320 ms (keeps the painter running meanwhile).
 pub(super) unsafe fn press_t(key: i32) -> f32 {
+    let scale = motion_scale();
+    if scale == 0.0 { return 0.0; }
     let (k, t0) = PRESS.get();
-    let t = now_ms().saturating_sub(t0) as f32 / 320.0;
+    let t = now_ms().saturating_sub(t0) as f32 / (320.0 * scale);
     if k != key || t >= 1.0 {
         return 0.0;
     }
@@ -85,7 +96,7 @@ pub(super) fn bar_off() -> i32 {
 /// The dock gets out of an app's way by lying down into its notch instead of sliding off the screen (the setting).
 /// A fullscreen game or video still makes it slide: nothing of it is to be left there.
 fn leans() -> bool {
-    shelf::on() && !FULLSCREEN.load(Relaxed)
+    bar_glass_surface() && shelf::on() && !FULLSCREEN.load(Relaxed)
 }
 
 /// How far the dock lies down (0 it stands, 1 flat) when its way out or in is `p` done.
@@ -144,9 +155,10 @@ pub(super) unsafe fn bar_step(hwnd: HWND) {
     let p = BAR_P.get();
     // the dock answers the pointer: in in a fifth of a second, out in a seventh (WinRust's bar keeps its calmer pace)
     let (rise, fall) = if mac_dock() { (200.0, 150.0) } else { (380.0, 240.0) };
-    let p = if p < target { (p + dt / rise).min(target) } else { (p - dt / fall).max(target) };
+    let scale = motion_scale();
+    let p = if scale == 0.0 { target } else if p < target { (p + dt / (rise * scale)).min(target) } else { (p - dt / (fall * scale)).max(target) };
     BAR_P.set(p);
-    if mac_dock() {
+    if mac_dock() && bar_glass_surface() {
         // lying down or standing up, as far as it has come (before anything is painted: the first frame leans too)
         liquid::tilt(hwnd, if leans() { lie(p) } else { 0.0 });
     }

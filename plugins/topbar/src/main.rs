@@ -19,6 +19,8 @@ use std::{
 extern crate winrust_common;
 use winrust_common as i18n;
 use winrust_common::style::{Style, card, on_accent, pal, rgb, style, ui_face};
+mod bar_custom;
+mod gpu_widget;
 mod app_icon; // the app-icon size rule, pure so it can be tested on any host
 mod clip;
 mod icon_contrast;
@@ -248,8 +250,8 @@ static USAGE: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None); // launche
 
 /// The bar's small settings: a number in a file of its own, 0 = the default. Read once, the paint code asks for them all the time.
 #[derive(Clone, Copy)]
-pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount, IslandRest, IslandQuiet, StartAll }
-pub(crate) const OPTS: [(Opt, &str); 34] = [
+pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount, IslandRest, IslandQuiet, StartAll, AppGap, AppPadding, ClockSeconds, Clock24h, Motion, HoverLift, GpuWidget, VramWidget, GlassBlur, GlassBend, GlassSaturation, GlassRim, NoBarDividers, NoBarEdge, NoAppTiles, MaxOpacity }
+pub(crate) const OPTS: [(Opt, &str); 50] = [
     (Opt::NoSearch, "topbar-no-search.txt"),
     (Opt::NoTaskView, "topbar-no-taskview.txt"),
     (Opt::NoGear, "topbar-no-gear.txt"),
@@ -284,6 +286,22 @@ pub(crate) const OPTS: [(Opt, &str); 34] = [
     (Opt::IslandRest, "topbar-island-rest.txt"), // what is left of the island at rest: 0 a tiny line, 1 nothing, 2 a pill with the clock
     (Opt::IslandQuiet, "topbar-island-quiet.txt"), // 1: it does not show changes (volume, Caps Lock, ...) by itself
     (Opt::StartAll, "topbar-start-all-shortcuts.txt"), // 1: Start lists every shortcut, not only what Windows' own Start lists
+    (Opt::AppGap, "topbar-app-gap.txt"),
+    (Opt::AppPadding, "topbar-app-padding.txt"),
+    (Opt::ClockSeconds, "topbar-clock-seconds.txt"), // 0 theme, 1 on, 2 off
+    (Opt::Clock24h, "topbar-clock-force-24h.txt"),
+    (Opt::Motion, "topbar-motion.txt"),
+    (Opt::HoverLift, "topbar-hover-lift.txt"),
+    (Opt::GpuWidget, "topbar-widget-gpu.txt"),
+    (Opt::VramWidget, "topbar-widget-vram.txt"),
+    (Opt::GlassBlur, "topbar-glass-blur.txt"),
+    (Opt::GlassBend, "topbar-glass-bend.txt"),
+    (Opt::GlassSaturation, "topbar-glass-saturation.txt"),
+    (Opt::GlassRim, "topbar-glass-rim.txt"),
+    (Opt::NoBarDividers, "topbar-no-bar-dividers.txt"),
+    (Opt::NoBarEdge, "topbar-no-bar-edge.txt"),
+    (Opt::NoAppTiles, "topbar-no-app-tiles.txt"),
+    (Opt::MaxOpacity, "topbar-maximized-opacity.txt"),
 ];
 
 thread_local! {

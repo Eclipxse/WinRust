@@ -11,7 +11,8 @@ thread_local! {
 pub(super) unsafe fn clock_texts() -> (String, String) {
     let (off, h24) = clock_prefs();
     let t = display_now();
-    let (time, date) = clock_texts_for(&t, 0x0400, h24.unwrap_or(off.is_some()), mac() && i18n::style::glass_cfg().seconds);
+    let secs = bar_custom::seconds(opt(Opt::ClockSeconds), mac() && i18n::style::glass_cfg().seconds);
+    let (time, date) = clock_texts_for(&t, 0x0400, opt(Opt::Clock24h) == 1 || h24.unwrap_or(off.is_some()), secs);
     (time, date)
 }
 

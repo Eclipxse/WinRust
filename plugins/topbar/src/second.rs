@@ -242,7 +242,15 @@ const BTN_W: i32 = 36; // button width, logical px
 const BTN_GAP: i32 = 2; // gap between buttons, logical px
 
 fn clock_w() -> i32 {
-    sc(96)
+    // Keep the secondary monitor's minimum but make room for longer formats.
+    unsafe {
+        let [_, f_small, _, f_bold] = bar_fonts();
+        let dc = CreateCompatibleDC(null_mut());
+        let (tm, dt) = clock_texts();
+        let width = clock_cell_w(text_size(dc, f_bold, &tm).0, text_size(dc, f_small, &dt).0);
+        DeleteDC(dc);
+        (width + sc(6)).max(sc(96))
+    }
 }
 
 const CHEV: i32 = -20; // chooses the tray icons of this monitor
@@ -344,10 +352,10 @@ unsafe fn shown(w: HWND) -> Vec<usize> {
 /// Each button's (x, width) on a bar `width` wide that shows `kept` tray icons. Reserving room for up to 8 tray icons
 /// of the whole tray here, as before, squeezed the buttons on bars that show only a few of them.
 unsafe fn slots(width: i32, list: &[usize], kept: usize) -> Vec<(i32, i32)> {
-    let gap = sc(BTN_GAP);
+    let gap = app_gap(BTN_GAP);
     let side = side_w(kept);
     if !crate::uncombine() {
-        let (x0, bw) = row(width, list.len() as i32, gap, sc(16), sc(BTN_W), side, i18n::style::align_left());
+        let (x0, bw) = row(width, list.len() as i32, gap, sc(16), if opt(Opt::AppPadding) == 0 { sc(BTN_W) } else { fit::compact_width(icon_px(), app_padding()) }, side, i18n::style::align_left());
         return (0..list.len()).map(|slot| (x0 + slot as i32 * (bw + gap), bw)).collect();
     }
     let own = crate::opt(crate::Opt::OwnMonitor) != 0;
@@ -398,14 +406,14 @@ unsafe fn paint(hwnd: HWND) {
     GetClientRect(hwnd, &mut cr);
     let alpha = bar_alpha();
     let dc = CreateCompatibleDC(wdc);
-    let (bmp, bits) = back_buffer(wdc, cr.right, cr.bottom, alpha < 255);
+    let (bmp, bits) = back_buffer(wdc, cr.right, cr.bottom, bar_per_pixel());
     let old = SelectObject(dc, bmp);
     SetBkMode(dc, TRANSPARENT as i32);
     let [f_txt, f_small, _, f_bold] = bar_fonts();
     let of = SelectObject(dc, f_txt);
     fill(dc, cr, pal().bg, 0);
     let edge = if at_top() { cr.bottom - 1 } else { 0 };
-    fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0);
+    if bar_edge() { fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0); }
     let bg = background(bits, cr.right, cr.bottom);
 
     let (top, bot) = (sc(4), cr.bottom - sc(4));
@@ -426,11 +434,11 @@ unsafe fn paint(hwnd: HWND) {
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w)));
             if att {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), sc(8));
-            } else if act {
+            } else if act && app_tiles() && effective_bar_opacity() != 0 {
                 fill(dc, r, mix(pal().active, pal().accent, 0.12), sc(8));
-            } else if hot == i as i32 {
+            } else if hot == i as i32 && app_tiles() {
                 fill(dc, r, pal().hover, sc(8));
-            } else if labeled {
+            } else if labeled && app_tiles() && effective_bar_opacity() != 0 {
                 fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
             }
             if i == 0 {

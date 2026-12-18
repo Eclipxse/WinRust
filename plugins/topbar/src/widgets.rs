@@ -130,6 +130,19 @@ fn own() -> (Vec<String>, bool) {
     if crate::opt(Opt::NetWidget) != 0 {
         v.push(net_text());
     }
+    if !vert() && !FULLSCREEN.load(Relaxed) && (opt(Opt::GpuWidget) != 0 || opt(Opt::VramWidget) != 0) {
+        let (gpu, vram) = gpu_widget::sample();
+        if opt(Opt::GpuWidget) != 0 {
+            v.push(gpu.map_or_else(|| "GPU —".to_string(), |p| format!("GPU {p}%")));
+        }
+        if opt(Opt::VramWidget) != 0 {
+            v.push(vram.map_or_else(|| "VRAM —".to_string(), gpu_widget::vram_text));
+        }
+    } else if !vert() {
+        // Keep the same slots while fullscreen sampling is paused.
+        if opt(Opt::GpuWidget) != 0 { v.push("GPU —".to_string()); }
+        if opt(Opt::VramWidget) != 0 { v.push("VRAM —".to_string()); }
+    }
     (v, changed)
 }
 
@@ -175,6 +188,10 @@ fn sample(s: &str) -> &str {
         "CPU 100%"
     } else if s.starts_with("RAM ") {
         "RAM 100%"
+    } else if s.starts_with("GPU ") {
+        "GPU 100%"
+    } else if s.starts_with("VRAM ") {
+        "VRAM 999.9G"
     } else if s.starts_with('↓') {
         "↓999M ↑999M"
     } else {
