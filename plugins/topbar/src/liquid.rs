@@ -46,6 +46,7 @@ struct Job {
     mat: Mat,
     tint: f32,
     clarity: f32,
+    effects: [u8; 4],
     light: bool,
 }
 
@@ -68,7 +69,7 @@ pub(crate) fn warm() {
             return;
         };
         hl.set_full_redraw(true);
-        let mut scene = Scene { img: None, next: None, shape: [0.0; 5], mat: Mat::Panel, tint: 0.3, clarity: 0.4, light: true };
+        let mut scene = Scene { img: None, next: None, shape: [0.0; 5], mat: Mat::Panel, tint: 0.3, clarity: 0.4, effects: [0; 4], light: true };
         // one frame first: shaders and pipelines are built before the first surface needs them
         hl.step(&mut scene, 1.0 / 60.0, &[]);
         READY.store(true, Relaxed);
@@ -82,6 +83,7 @@ pub(crate) fn warm() {
             scene.mat = job.mat;
             scene.tint = job.tint;
             scene.clarity = job.clarity;
+            scene.effects = job.effects;
             scene.light = job.light;
             hl.step(&mut scene, 1.0 / 60.0, &[]);
             let _ = reply.send(hl.pixels());
@@ -100,6 +102,7 @@ struct Scene {
     mat: Mat,
     tint: f32,
     clarity: f32,
+    effects: [u8; 4],
     light: bool,
 }
 
@@ -152,6 +155,13 @@ impl App for Scene {
             m.blur *= 1.35 - 0.7 * k;
             m
         };
+        let [blur, bend, saturation, rim] = crate::bar_custom::glass_effects(self.effects);
+        m.blur *= blur;
+        m.refraction *= bend;
+        m.outer_refraction *= bend;
+        m.dispersion *= bend;
+        m.saturation *= saturation;
+        m.rim *= rim;
         m.shadow = 0.0;
         m.light_spill = 0.0;
         Panel::new("surface", rect(x / ppp, y / ppp, w / ppp, h / ppp)).corner(Corner::Radius(r / ppp)).material(m).padding(0.0).show(ctx, |_| {});
@@ -169,6 +179,7 @@ struct Key {
     mat: u8,
     tint: u8,
     clarity: u8,
+    effects: [u8; 4],
     light: bool,
     gpu: bool,
 }
@@ -489,6 +500,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
     let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
     let cfg = winrust_common::style::glass_cfg();
     let light = winrust_common::style::mac_light();
+    let effects = [crate::Opt::GlassBlur, crate::Opt::GlassBend, crate::Opt::GlassSaturation, crate::Opt::GlassRim].map(|o| crate::opt(o).min(255) as u8);
     let gpu = cfg.liquid && mat != Mat::Label;
     if gpu {
         warm();
@@ -535,7 +547,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
     CACHE.with_borrow_mut(|c| {
         let e = c.entry(id).or_default();
         e.live = live;
-        let key = Key { serial: if use_gpu { e.serial } else { 0 }, x: scene.left, y: scene.top, w, h, radius, mat: mat as u8, tint: cfg.tint, clarity: cfg.clarity, light, gpu: use_gpu };
+        let key = Key { serial: if use_gpu { e.serial } else { 0 }, x: scene.left, y: scene.top, w, h, radius, mat: mat as u8, tint: cfg.tint, clarity: cfg.clarity, effects, light, gpu: use_gpu };
         if e.key != key || e.baked.len() != frame.len() {
             let t0 = std::time::Instant::now();
             let (sw, sh) = (w + 2 * m, h + 2 * m);
@@ -582,7 +594,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
                 }
                 let k = 1.0 / f as f32;
                 let (reply, got) = sync_channel(1);
-                let job = Job { w: lw as u32, h: lh as u32, ppp: crate::SCALE.get() * k, bg, shape: [m as f32 * k, m as f32 * k, w as f32 * k, h as f32 * k, radius as f32 * k], mat, tint: cfg.tint as f32 / 100.0, clarity: cfg.clarity as f32 / 100.0, light };
+                let job = Job { w: lw as u32, h: lh as u32, ppp: crate::SCALE.get() * k, bg, shape: [m as f32 * k, m as f32 * k, w as f32 * k, h as f32 * k, radius as f32 * k], mat, tint: cfg.tint as f32 / 100.0, clarity: cfg.clarity as f32 / 100.0, effects, light };
                 let sent = TX.get().and_then(|t| t.lock().ok()).is_some_and(|t| t.send((job, reply)).is_ok());
                 glass = if sent { got.recv_timeout(Duration::from_millis(400)).ok().filter(|px| px.len() == (lw * lh * 4) as usize) } else { None };
                 if glass.is_none() && FAILS.fetch_add(1, Relaxed) >= 2 {

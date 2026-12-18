@@ -17,6 +17,8 @@ thread_local! {
 
 /// 0..1 over 260 ms after an icon first appears on the dock: a new window's icon pops in instead of snapping into place.
 unsafe fn appear(key: isize) -> f32 {
+    let scale = motion_scale();
+    if scale == 0.0 { return 1.0; }
     let now = now_ms();
     let t0 = SEEN.with_borrow_mut(|m| {
         if m.len() > 512 {
@@ -24,7 +26,7 @@ unsafe fn appear(key: isize) -> f32 {
         }
         *m.entry(key).or_insert(now)
     });
-    let t = now.saturating_sub(t0) as f32 / 260.0;
+    let t = now.saturating_sub(t0) as f32 / (260.0 * scale);
     if t >= 1.0 {
         return 1.0;
     }
@@ -498,7 +500,12 @@ pub(crate) unsafe fn bounce(key: isize, attention: bool) {
 /// How high the icon of `key` is in its bounce now (0 = resting). `running`: its window is up, the launch bounce ends
 /// with the hop it is in.
 unsafe fn hop(key: isize, running: bool, attention: bool) -> f32 {
-    const PERIOD: f32 = 420.0;
+    let scale = motion_scale();
+    if scale == 0.0 {
+        BOUNCE.with_borrow_mut(|m| { m.remove(&key); });
+        return 0.0;
+    }
+    let period = 420.0 * scale;
     let now = now_ms();
     if attention {
         BOUNCE.with_borrow_mut(|m| {
@@ -507,7 +514,7 @@ unsafe fn hop(key: isize, running: bool, attention: bool) -> f32 {
     }
     let Some((t0, att)) = BOUNCE.with_borrow(|m| m.get(&key).copied()) else { return 0.0 };
     let t = now.saturating_sub(t0) as f32;
-    let n = (t / PERIOD).floor();
+    let n = (t / period).floor();
     // a launch hops until the window shows (12 s at most); attention hops three times and rests, again while it flashes
     let over = if att { !attention && n >= 1.0 || n >= 3.0 } else { running && n >= 1.0 || t > 12_000.0 };
     if over {
@@ -522,7 +529,7 @@ unsafe fn hop(key: isize, running: bool, attention: bool) -> f32 {
         return 0.0;
     }
     BUSY.set(true);
-    let p = (t % PERIOD) / PERIOD;
+    let p = (t % period) / period;
     (std::f32::consts::PI * p).sin() * if att { 0.7 } else { 1.0 }
 }
 
@@ -940,7 +947,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
             let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w)));
             wash(dc, tile(x, l.bw), if act { 0.13 } else { 0.0 } + lit(k, hot == k), sc(9));
             let s = (app_rest * (0.7 + 0.3 * appear(key))).round();
-            let lift = hop(key, !b.wins.is_empty(), att) * sc(4) as f32;
+            let lift = hop(key, !b.wins.is_empty(), att) * sc(4) as f32 + hv(k, hot == k) * hover_lift(0) as f32;
             let ic = match b.pin {
                 Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
                 None => b.icon,
