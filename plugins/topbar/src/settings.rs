@@ -205,6 +205,11 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 st::set_bar_opacity(v);
                 relook(false);
             }));
+            let subtle: Vec<_> = [90u8, 95].into_iter().map(|v| (v, pct(v))).collect();
+            v.push(choice(t!("Почти непрозрачная панель", "Subtle transparency"), &subtle, st::bar_opacity(), |v| {
+                st::set_bar_opacity(v);
+                relook(false);
+            }));
             v.push(toggle(t!("Прозрачный фон превью окон", "Transparent preview background", ja: "プレビューの背景を透過", pt: "Fundo transparente nas prévias", zh: "透明预览背景"), opt(Opt::PreviewGlass) != 0, || flip(Opt::PreviewGlass)));
             v
         }
@@ -282,6 +287,8 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             let mut app_icons = vec![(0u32, t!("Авто", "Auto", ja: "自動", pt: "Auto", zh: "自动").to_string())];
             app_icons.extend(crate::APP_ICON_SIZES.iter().map(|&v| (v, format!("{v} px"))));
             let texts: Vec<_> = [85u32, 100, 110, 125].into_iter().map(|v| (v, pct(v))).collect();
+            let gaps: Vec<_> = [0u32, 2, 4, 6, 8].into_iter().map(|v| (v, if v == 0 { t!("Авто", "Auto").to_string() } else { format!("{v} px") })).collect();
+            let pads: Vec<_> = [0u32, 4, 6, 8, 10].into_iter().map(|v| (v, if v == 0 { t!("Авто", "Auto").to_string() } else { format!("{v} px") })).collect();
             let mut rows = vec![
                 head(t!("Положение", "Position", ja: "位置", pt: "Posição", zh: "位置", es: "Posición", tr: "Konum", tw: "位置", ko: "위치")),
                 choice(t!("Где панель", "Where the bar is", ja: "バーの位置", pt: "Onde fica a barra", zh: "任务栏位置", es: "Dónde está la barra", de: "Wo die Leiste ist", fr: "Position de la barre", tr: "Çubuk nerede dursun?", tw: "工作列所在位置", ko: "작업 표시줄 위치"), &sides, st::side(), |s| {
@@ -335,6 +342,17 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     relook(false);
                 }),
             ];
+            if !mac_dock() {
+                rows.push(head(t!("Интервалы кнопок", "App spacing")));
+                rows.push(choice(t!("Между кнопками", "Button gap"), &gaps, crate::opt(Opt::AppGap), |v| {
+                    crate::set_opt(Opt::AppGap, v);
+                    relook(true);
+                }));
+                rows.push(choice(t!("Отступ значка", "Icon button padding"), &pads, crate::opt(Opt::AppPadding), |v| {
+                    crate::set_opt(Opt::AppPadding, v);
+                    relook(true);
+                }));
+            }
             if st::autohide() && !matches!(st::style(), Style::Dock | Style::Mac) {
                 rows.push(toggle(t!("Floating bar", "Floating bar", ja: "フローティングバー", pt: "Barra flutuante", zh: "悬浮任务栏", fr: "Barre flottante"), st::floating(), || {
                     st::set_floating(!st::floating());
@@ -356,6 +374,27 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)").to_string())];
             let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치").to_string())];
             vec![
+                head(t!("Быстрые настройки", "Quick layout")),
+                Row {
+                    confirm: true,
+                    ..Row::new(t!("Чистая панель", "Clean taskbar layout"), Kind::Action, |_| {
+                        st::set_align_left(false);
+                        st::set_start_left(false);
+                        st::set_icon_size(90);
+                        crate::set_opt(Opt::AppIconPx, 28);
+                        crate::set_opt(Opt::AppGap, 4);
+                        crate::set_opt(Opt::AppPadding, 6);
+                        crate::set_opt(Opt::StartFirst, 1);
+                        crate::set_opt(Opt::NeverCombine, 0);
+                        crate::set_opt(Opt::NoSearch, 1);
+                        crate::set_opt(Opt::NoTaskView, 1);
+                        crate::set_opt(Opt::NoGear, 1);
+                        crate::set_power_shown(false);
+                        reload_icons();
+                        refresh_buttons();
+                        relook(true);
+                    }).hint(t!("Меняет расположение и кнопки", "Changes layout and buttons"))
+                },
                 head(t!("Где стоят", "Where they sit", ja: "配置", pt: "Onde ficam", zh: "位置", es: "Dónde van", de: "Wo sie stehen", fr: "Leur position", tr: "Nerede dursunlar?", tw: "位置", ko: "배치")),
                 choice(t!("Кнопки программ", "App buttons", ja: "アプリのボタン", pt: "Botões dos aplicativos", zh: "应用按钮", es: "Botones de las apps", de: "App-Schaltflächen", fr: "Boutons des applications", tr: "Uygulama düğmeleri", tw: "應用程式按鈕", ko: "앱 버튼"), &align, st::align_left(), |on| {
                     st::set_align_left(on);
@@ -390,6 +429,16 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 toggle(t!("Все значки трея на панели", "Every tray icon on the bar", ja: "すべてのトレイ アイコンをバーに表示", pt: "Todos os ícones da bandeja na barra", zh: "所有托盘图标都显示在任务栏上"), st::tray_all(), tb(|| st::set_tray_all(!st::tray_all()))),
                 // this window stays one right click on the bar away
                 toggle(t!("Шестерёнка", "Settings gear", ja: "設定の歯車", pt: "Engrenagem", zh: "设置齿轮", es: "Engranaje de configuración", de: "Zahnrad für Einstellungen", fr: "Engrenage des paramètres", tr: "Ayar dişlisi", tw: "設定齒輪圖示", ko: "설정 톱니바퀴"), crate::opt(Opt::NoGear) == 0, tb(|| flip(Opt::NoGear))).hint(t!("эти настройки есть и по ПКМ на панели", "also on right-click on the bar", ja: "バーの右クリックでも開けます", pt: "também no botão direito da barra", zh: "右键任务栏也可打开", es: "también con clic derecho en la barra", de: "auch per Rechtsklick auf die Leiste", fr: "également par clic droit sur la barre", tr: "çubuğun sağ tık menüsünde de var", tw: "在工作列上按右鍵也可開啟", ko: "작업 표시줄을 우클릭해도 열 수 있습니다")),
+                head(t!("Часы", "Clock")),
+                choice(t!("Секунды", "Seconds"), &[
+                    (0, t!("По теме", "Theme").to_string()),
+                    (1, t!("Вкл.", "On").to_string()),
+                    (2, t!("Выкл.", "Off").to_string()),
+                ], crate::opt(Opt::ClockSeconds), |v| {
+                    crate::set_opt(Opt::ClockSeconds, v);
+                    relook(true);
+                }),
+                toggle(t!("24-часовой формат", "Force 24-hour clock"), crate::opt(Opt::Clock24h) == 1, tb(|| flip(Opt::Clock24h))),
                 head(t!("Виджеты", "Widgets", ja: "ウィジェット", pt: "Widgets", zh: "小组件", tr: "Araçlar", tw: "小工具", ko: "위젯")),
                 choice(t!("Загрузка процессора", "Processor load", ja: "CPU 使用率", pt: "Uso do processador", zh: "处理器占用", es: "Carga del procesador", de: "Prozessorauslastung", fr: "Charge du processeur", tr: "İşlemci yükü", tw: "處理器使用率", ko: "CPU 사용량"), &cpu, crate::opt(Opt::CpuWidget), |v| {
                     crate::set_opt(Opt::CpuWidget, v);

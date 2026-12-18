@@ -242,7 +242,15 @@ const BTN_W: i32 = 36; // button width, logical px
 const BTN_GAP: i32 = 2; // gap between buttons, logical px
 
 fn clock_w() -> i32 {
-    sc(96)
+    // Keep the secondary monitor's minimum but make room for longer formats.
+    unsafe {
+        let [_, f_small, _, f_bold] = bar_fonts();
+        let dc = CreateCompatibleDC(null_mut());
+        let (tm, dt) = clock_texts();
+        let width = clock_cell_w(text_size(dc, f_bold, &tm).0, text_size(dc, f_small, &dt).0);
+        DeleteDC(dc);
+        (width + sc(6)).max(sc(96))
+    }
 }
 
 const CHEV: i32 = -20; // chooses the tray icons of this monitor
@@ -344,10 +352,10 @@ unsafe fn shown(w: HWND) -> Vec<usize> {
 /// Each button's (x, width) on a bar `width` wide that shows `kept` tray icons. Reserving room for up to 8 tray icons
 /// of the whole tray here, as before, squeezed the buttons on bars that show only a few of them.
 unsafe fn slots(width: i32, list: &[usize], kept: usize) -> Vec<(i32, i32)> {
-    let gap = sc(BTN_GAP);
+    let gap = app_gap(BTN_GAP);
     let side = side_w(kept);
     if !crate::uncombine() {
-        let (x0, bw) = row(width, list.len() as i32, gap, sc(16), sc(BTN_W), side, i18n::style::align_left());
+        let (x0, bw) = row(width, list.len() as i32, gap, sc(16), if opt(Opt::AppPadding) == 0 { sc(BTN_W) } else { fit::compact_width(icon_px(), app_padding()) }, side, i18n::style::align_left());
         return (0..list.len()).map(|slot| (x0 + slot as i32 * (bw + gap), bw)).collect();
     }
     let own = crate::opt(crate::Opt::OwnMonitor) != 0;

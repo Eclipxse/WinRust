@@ -91,7 +91,7 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     let size = i18n::style::bar_size() as usize % 3;
     let label_max = sc(160 + [-12, 0, 20][size]);
     let start_left = i18n::style::start_left();
-    let gap = sc(4);
+    let gap = app_gap(4);
     let (compact_n, labeled_n) = if show_labels() {
         let n = primary_n();
         BTNS.with_borrow(|buttons| {
@@ -103,11 +103,11 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     } else {
         ((primary_n() as i32 + lead_keys().len() as i32 - i32::from(start_left)).max(0), 0)
     };
-    // An icon-only button is drawn at `icon_px() + 2 * sc(8)` (`layout()`'s pitch), not at the bar-size icon slot:
+    // An icon-only button is drawn at `icon_px() + 2 * app_padding()` (`layout()`'s pitch), not at the bar-size icon slot:
     // the icon size setting moves that number, and reserving the fixed slot left the row wider than the bar — the
     // last buttons ran under the tray chevron and the widget pills (#540). This applies to compact buttons even when
     // labels are enabled; labeled buttons are accounted for separately by `labeled_n` and `label_max` below.
-    let compact_w = fit::compact_width(icon_px(), sc(8));
+    let compact_w = fit::compact_width(icon_px(), app_padding());
     let left = sc(GEAR_X.0)
         + if start_left { compact_w + gap } else { 0 }
         + if opt(Opt::NoGear) == 0 { sc(GEAR_X.1 + 6) } else { 0 };
@@ -134,6 +134,16 @@ pub(super) unsafe fn pop_room() -> i32 {
 
 pub(super) fn sc(v: i32) -> i32 {
     (v as f32 * SCALE.get()) as i32
+}
+
+/// App button spacing; the two bars retain their old defaults when unset.
+pub(super) fn app_gap(default: i32) -> i32 {
+    sc(bar_custom::spacing(opt(Opt::AppGap), default))
+}
+
+/// Horizontal padding on each side of an icon-only app button.
+pub(super) fn app_padding() -> i32 {
+    sc(bar_custom::padding(opt(Opt::AppPadding), 8))
 }
 
 /// Taskbar symbols use the chosen size; slots and hit targets stay unchanged.
